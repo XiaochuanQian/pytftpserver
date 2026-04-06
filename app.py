@@ -519,7 +519,7 @@ HTML_TEMPLATE = """
               <td width="220">Select file</td>
               <td>
                 <form action="{{ url_for('upload_file') }}" method="post" enctype="multipart/form-data">
-                  <input type="file" name="file" required>
+                                    <input type="file" name="files" multiple required>
                   <input type="submit" value="Upload">
                 </form>
               </td>
@@ -786,21 +786,39 @@ def index():
 @app.route("/upload", methods=["POST"])
 def upload_file():
     ensure_upload_dir()
-    upload = request.files.get("file")
-    if upload is None or not upload.filename:
+    uploads = request.files.getlist("files")
+    if not uploads:
+        single = request.files.get("file")
+        if single is not None:
+            uploads = [single]
+
+    uploads = [item for item in uploads if item is not None and item.filename]
+    if not uploads:
         flash("No file selected for upload.", "error")
         return redirect(url_for("index"))
 
-    try:
-        filename = sanitize_filename(upload.filename)
-        target = resolve_upload_path(filename)
-        with file_lock:
-            upload.save(str(target))
-        flash(f"Uploaded: {filename}", "success")
-    except ValueError as exc:
-        flash(str(exc), "error")
-    except OSError as exc:
-        flash(f"Upload failed: {exc}", "error")
+    success_files: list[str] = []
+    failed_items: list[str] = []
+
+    for upload in uploads:
+        try:
+            filename = sanitize_filename(upload.filename)
+            target = resolve_upload_path(filename)
+            with file_lock:
+                upload.save(str(target))
+            success_files.append(filename)
+        except (ValueError, OSError) as exc:
+            failed_items.append(f"{upload.filename}: {exc}")
+
+    if success_files:
+        preview = ", ".join(success_files[:5])
+        suffix = " ..." if len(success_files) > 5 else ""
+        flash(f"Uploaded {len(success_files)} file(s): {preview}{suffix}", "success")
+
+    if failed_items:
+        preview = " | ".join(failed_items[:3])
+        suffix = " | ..." if len(failed_items) > 3 else ""
+        flash(f"Failed {len(failed_items)} file(s): {preview}{suffix}", "error")
 
     return redirect(url_for("index"))
 
