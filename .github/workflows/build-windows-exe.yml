@@ -1,0 +1,51 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - app.py
+      - app.conf
+      - README.md
+      - .github/workflows/build-windows-exe.yml
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install Flask pyinstaller
+
+      - name: Build EXE with PyInstaller
+        run: |
+          pyinstaller --onefile --name tftp-file-manager app.py
+
+      - name: Prepare release bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          New-Item -ItemType Directory -Force -Path release\uploads | Out-Null
+          Copy-Item dist\tftp-file-manager.exe release\
+          Copy-Item app.conf release\
+          Copy-Item README.md release\
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tftp-file-manager-windows
+          path: release
+          if-no-files-found: error
